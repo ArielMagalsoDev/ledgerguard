@@ -67,6 +67,10 @@
     });
     document.querySelectorAll('[data-role="scenario-card"]').forEach(function (card) {
       setScenarioCardActive(card, card.dataset.scenarioId === scenarioId);
+      if (card.dataset.scenarioId === scenarioId) {
+        var status = document.getElementById('ledger-selection-status');
+        if (status) status.textContent = 'Selected: ' + card.querySelector('.mt-7').textContent.trim() + '. Review the recommendation below. No new model call was made.';
+      }
     });
   }
 

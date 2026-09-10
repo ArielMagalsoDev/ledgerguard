@@ -37,6 +37,19 @@ def test_try_page_404_when_disabled(client):
     assert r.status_code == 404
 
 
+def test_client_demo_keeps_guided_evidence_and_no_upload(client):
+    body = client.get('/demo').text
+    assert 'Less invoice busywork.' in body
+    assert 'id="client-value"' in body
+    assert 'id="invoice-workspace"' in body
+    assert body.count('data-role="scenario-card"') == 5
+    assert body.count('class="ledger-evidence"') == 10
+    assert body.index('Your next step') < body.index('Source document — page 1')
+    assert 'data-field-highlight=' in body
+    assert 'href="/try"' not in body
+    assert 'not new model calls when you click' in body
+
+
 def test_submit_invoice_invalid_body(client):
     r = client.post("/api/invoices", json={"source": "not_a_real_source"})
     assert r.status_code == 400

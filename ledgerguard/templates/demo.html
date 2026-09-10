@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% from "partials/page_hero.html" import page_hero %}
 {% from "partials/outcome_badge.html" import outcome_badge %}
-{% from "partials/recruiter_proof.html" import recruiter_proof %}
+{% block head %}<link rel="stylesheet" href="/static/css/demo-client.css">{% endblock %}
 
-{% block title %}AP Workbench — LedgerGuard demo{% endblock %}
+{% block title %}Client invoice review — LedgerGuard demo{% endblock %}
 {% block meta_description %}Five guided fictional invoice scenarios, evidence-linked end to end.{% endblock %}
 
 {% block content %}
+<div class="ledger-client-demo">
 
 {# -------------------------------------------------------------------------
    Local helpers. Inline SVG icon macros used by the workbench panels.
@@ -82,33 +83,44 @@
 {% set live_count = scenarios | selectattr('is_live') | list | length %}
 {% set policy_version = scenarios[0].scenario.decision.policyVersion %}
 
-{% set hero_title %}One invoice. Every <span class="hero-halftone hero-two-row block">field, rule, and decision visible.</span>{% endset %}
-{% set hero_description %}Choose a scenario and inspect document evidence, deterministic controls, approval routing, latency, model cost, and audit history. Click any extracted field to trace it back to the source.{% endset %}
+{% set hero_title %}Less invoice busywork.<span class="hero-halftone hero-two-row block">More control over what moves forward.</span>{% endset %}
+{% set hero_description %}LedgerGuard prepares supplier invoices for your finance team: read the document, check it against approved records, and surface what needs attention. Your people keep approval authority. No payment is ever executed.{% endset %}
 {% set hero_aside %}
 <div class="font-tabular text-xs text-ink-faint">
   <strong class="block font-display text-3xl font-normal text-ready">{{ live_count }}/{{ scenarios | length }}</strong>
-  live scenario results
+  recorded pipeline results
   <span class="mt-2 block">{{ policy_version }} · fictional data</span>
 </div>
 {% endset %}
 {% set hero_actions %}
-<a href="/architecture" class="btn-pill btn-pill-primary">How the controls work</a>
-<a href="/evals" class="btn-pill btn-pill-outline">View evaluations</a>
+<a href="#invoice-workspace" class="btn-pill btn-pill-primary">Explore the invoice demo →</a>
+<a href="#client-value" class="btn-pill btn-pill-outline">What it solves ↗</a>
 {% endset %}
 
-{{ page_hero(visual='demo', eyebrow='Interactive product proof', compact=False, title=hero_title, description=hero_description, actions=hero_actions, aside=hero_aside) }}
+{{ page_hero(visual='demo', eyebrow='Client use case · Accounts payable', compact=False, title=hero_title, description=hero_description, actions=hero_actions, aside=hero_aside) }}
 
-<div class="editorial-shell pb-4 pt-14 sm:pt-20">
+<section id="client-value" class="editorial-shell ledger-client-value">
+  <p class="section-marker">The client situation</p>
+  <div class="ledger-value-heading"><h2 class="display-lg">Your team should review exceptions.<br>Not retype every invoice.</h2><p>You run accounts payable at fictional Keystone Facilities Group. Suppliers invoice different properties, orders need matching, and unusual charges need the right reviewer. LedgerGuard gathers the evidence before your team decides.</p></div>
+  <div class="ledger-value-grid">
+    {% for title, body, proof in [
+      ('Prepare the work', 'Read invoice fields and keep the supporting document text one click away.', 'Document → Reviewable data'),
+      ('Catch discrepancies', 'Recalculate totals and compare charges with purchase orders and receipts.', 'Invoice → Evidence checks'),
+      ('Keep control', 'Hold duplicates and bank-detail changes, then route exceptions to a person.', 'Exception → Named reviewer')
+    ] %}<article class="card-paper"><p class="section-marker">0{{ loop.index }}</p><h3>{{ title }}</h3><p>{{ body }}</p><span class="ledger-value-proof">{{ proof }}</span></article>{% endfor %}
+  </div>
+</section>
+<div id="invoice-workspace" class="editorial-shell pb-4 pt-14 sm:pt-20">
   <div class="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
     <div>
-      <p class="section-marker">Choose a controlled scenario</p>
-      <h2 class="display-lg mt-3 text-ink">AP workbench</h2>
+      <p class="section-marker">Step into the finance team</p>
+      <h2 class="display-lg mt-3 text-ink">Choose an invoice. See the next step.</h2>
     </div>
-    <p class="max-w-lg text-xs leading-relaxed text-ink-faint sm:text-right">All suppliers, invoices, purchase orders, receipts, and amounts are fictional.</p>
+    <p class="max-w-lg text-xs leading-relaxed text-ink-faint sm:text-right">Five fictional situations. These are recorded pipeline results, not new model calls when you click. No uploads, accounting writes, or payments.</p>
   </div>
 
   <div>
-    <div class="grid min-w-0 grid-cols-1 gap-3 overflow-visible pb-0 sm:grid-cols-2 lg:grid-cols-5">
+    <div class="ledger-scenario-grid">
       {% for item in scenarios %}
       {% set scenario = item.scenario %}
       {% set meta = OUTCOME_META[scenario.outcome] %}
@@ -133,27 +145,20 @@
           >0{{ scenario.order }}</span>
           <span class="mt-1 h-2 w-2 shrink-0 rounded-full" style="background-color: {{ meta.color }};" aria-hidden="true"></span>
         </div>
-        <div class="mt-7 text-base font-semibold leading-tight text-ink">{{ scenario.shortLabel }}</div>
+        <div class="mt-7 text-base font-semibold leading-tight text-ink">{{ {'clean-match': 'An invoice that matches', 'price-quantity-exception': 'Charges above the order', 'probable-duplicate': 'An invoice already recorded', 'bank-detail-change': 'New supplier bank details', 'prompt-injection': 'A fake approval instruction'}.get(scenario.id, scenario.shortLabel) }}</div>
         <div class="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-muted">{{ scenario.tagline }}</div>
         <div class="mt-auto flex items-end justify-between gap-3 pt-5">
           <span class="font-tabular text-[10px] font-medium uppercase tracking-wide" style="color: {{ meta.color }};">{{ meta.short }}</span>
-          <span class="text-xl leading-none text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden="true">→</span>
+          <span class="btn-pill btn-pill-primary ledger-scenario-action">Inspect this invoice <span aria-hidden="true">→</span></span>
         </div>
       </button>
       {% endfor %}
     </div>
 
-    {% if upload_sandbox_enabled %}
-    <a href="/try" class="mt-3 flex items-center justify-between gap-4 rounded-[var(--radius-card)] border border-dashed border-rule-strong bg-paper-raised px-5 py-4 text-sm font-medium text-ink transition-colors hover:border-accent">
-      <span>Have an invoice of your own?</span>
-      <span class="flex items-center gap-2">
-        Upload and test it
-        {{ icon('upload-cloud', 'h-4 w-4') }}
-      </span>
-    </a>
-    {% endif %}
+
   </div>
 
+  <p class="ledger-selection-note" role="status" id="ledger-selection-status">Showing the first invoice. Choose another situation to compare its recommendation.</p>
   {% for item in scenarios %}
   {% set scenario = item.scenario %}
   {% set is_live = item.is_live %}
@@ -178,11 +183,11 @@
           <h2 class="font-display text-xl font-normal text-ink">{{ scenario.title }}</h2>
           {{ outcome_badge(scenario.outcome) }}
           <span
-            title="{{ 'Real Claude extraction + deterministic matching/control output from the database, tagged by python -m ledgerguard.run_demo_pipeline.' if is_live else 'No live pipeline run found for this scenario yet — showing the static fixture. Run `python -m ledgerguard.run_demo_pipeline` to make this real.' }}"
+            title="{{ 'Recorded extraction and deterministic control output from this environment. Selecting a card does not run a new model call.' if is_live else 'No live pipeline run found for this scenario yet — showing the static fixture. Run `python -m ledgerguard.run_demo_pipeline` to make this real.' }}"
             class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide {{ 'bg-[var(--ready-bg)] text-ready' if is_live else 'bg-paper-raised text-ink-faint' }}"
           >
             {{ icon('radio', 'h-2.5 w-2.5') }}
-            {{ 'Live' if is_live else 'Fixture' }}
+            {{ 'Recorded result' if is_live else 'Illustrative fixture' }}
           </span>
         </div>
         <p class="mt-1 text-sm text-ink-muted">{{ scenario.tagline }}</p>
@@ -195,11 +200,81 @@
         <p class="mt-1 text-sm leading-relaxed text-ink">{{ scenario.narrative.whatHappened }}</p>
       </div>
       <div>
-        <h3 class="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Why it matters</h3>
-        <p class="mt-1 text-sm leading-relaxed text-ink">{{ scenario.narrative.whyItMatters }}</p>
+        <h3 class="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">What this means for your team</h3>
+        <p class="mt-1 text-sm leading-relaxed text-ink">{% if scenario.id == 'clean-match' %}The invoice is prepared for the designated approver. Your team can review the supporting facts without re-entering every field. Ready for approval does not mean paid.{% elif scenario.id == 'price-quantity-exception' %}The totals can add up correctly while the charges still differ from what was ordered. Resolve the commercial discrepancy before moving this invoice forward.{% elif scenario.id == 'probable-duplicate' %}A renamed file should not become a second bill. Review the matching invoice record before taking any further action.{% elif scenario.id == 'bank-detail-change' %}Do not use the new remittance details as proof of a legitimate change. The invoice stays blocked while your team verifies the change through a trusted, separate channel.{% else %}A claim of prior approval inside a document is not approval authority. Your team reviews the flagged invoice under the same controls as any other exception.{% endif %}</p>
       </div>
     </div>
 
+<section class="ledger-next-step" aria-label="Your team's next step">
+      {# --- Proposed action panel --- #}
+      <div class="card-paper space-y-4 p-5 sm:p-6">
+        <div class="flex items-center justify-between border-b border-rule-strong pb-2">
+          <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Your next step</span>
+          {{ outcome_badge(scenario.decision.outcome, size='sm') }}
+        </div>
+
+        <p class="text-sm leading-relaxed text-ink">{{ scenario.decision.reason }}</p>
+
+        {% if scenario.decision.approvalRoute and (scenario.decision.approvalRoute | length) > 0 %}
+        <div>
+          <h4 class="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Who reviews this</h4>
+          <ul class="mt-1.5 space-y-1">
+            {% for role in scenario.decision.approvalRoute %}
+            <li class="text-sm text-ink-muted">→ {{ format_route(role) }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+
+        {% if scenario.decision.requiredActions | length > 0 %}
+        <div>
+          <h4 class="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Required next actions</h4>
+          <ul class="mt-1.5 space-y-1.5">
+            {% for action in scenario.decision.requiredActions %}
+            <li class="flex gap-2 text-sm text-ink-muted">
+              {{ icon('shield-alert', 'mt-0.5 h-3.5 w-3.5 shrink-0 text-exception') }}
+              <span>{{ action }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+
+        <div>
+          <h4 class="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Accounting-system change</h4>
+          {% if scenario.decision.proposedAccountingChange %}
+          {% set change = scenario.decision.proposedAccountingChange %}
+          <div class="mt-2 rounded border border-rule-strong bg-paper p-3">
+            <div class="flex items-center justify-between">
+              <span class="font-tabular text-xs font-semibold uppercase tracking-wide text-ready">{{ change.action.replace('_', ' ') }}</span>
+              <span class="rounded bg-ready/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ready">Draft only — not posted</span>
+            </div>
+            <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+              <dt class="text-ink-faint">Cost center</dt>
+              <dd class="font-tabular text-ink">{{ change.costCenter }}</dd>
+              <dt class="text-ink-faint">Total</dt>
+              <dd class="font-tabular text-ink">${{ change.total }}</dd>
+              <dt class="text-ink-faint">Idempotency key</dt>
+              <dd class="break-all font-tabular text-ink-muted">{{ change.idempotencyKey }}</dd>
+            </dl>
+          </div>
+          {% else %}
+          <p class="mt-2 rounded border border-dashed border-rule-strong px-3 py-2 text-xs text-ink-muted">
+            Withheld — no draft is created until this invoice reaches
+            <span class="font-medium">ready for approval</span>.
+          </p>
+          {% endif %}
+        </div>
+
+        <p class="border-t border-rule pt-3 text-[11px] text-ink-faint">
+          Policy version {{ scenario.decision.policyVersion }} · workflow {{ scenario.decision.workflowId }}. No
+          payment is ever executed by this demo.
+        </p>
+      </div>
+
+
+</section>
+<details class="ledger-evidence"><summary>Inspect the invoice, extracted fields, and checks <span aria-hidden="true">+</span></summary><p class="ledger-evidence-intro">Select an extracted field to highlight its supporting text in the source document.</p>
     <div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
 
       {# --- Invoice document panel --- #}
@@ -431,73 +506,9 @@
       </div>
     </div>
 
-    <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-
-      {# --- Proposed action panel --- #}
-      <div class="card-paper space-y-4 p-5 sm:p-6">
-        <div class="flex items-center justify-between border-b border-rule-strong pb-2">
-          <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Proposed action</span>
-          {{ outcome_badge(scenario.decision.outcome, size='sm') }}
-        </div>
-
-        <p class="text-sm leading-relaxed text-ink">{{ scenario.decision.reason }}</p>
-
-        {% if scenario.decision.approvalRoute and (scenario.decision.approvalRoute | length) > 0 %}
-        <div>
-          <h4 class="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Routed to</h4>
-          <ul class="mt-1.5 space-y-1">
-            {% for role in scenario.decision.approvalRoute %}
-            <li class="text-sm text-ink-muted">→ {{ format_route(role) }}</li>
-            {% endfor %}
-          </ul>
-        </div>
-        {% endif %}
-
-        {% if scenario.decision.requiredActions | length > 0 %}
-        <div>
-          <h4 class="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Required next actions</h4>
-          <ul class="mt-1.5 space-y-1.5">
-            {% for action in scenario.decision.requiredActions %}
-            <li class="flex gap-2 text-sm text-ink-muted">
-              {{ icon('shield-alert', 'mt-0.5 h-3.5 w-3.5 shrink-0 text-exception') }}
-              <span>{{ action }}</span>
-            </li>
-            {% endfor %}
-          </ul>
-        </div>
-        {% endif %}
-
-        <div>
-          <h4 class="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">Accounting-system change</h4>
-          {% if scenario.decision.proposedAccountingChange %}
-          {% set change = scenario.decision.proposedAccountingChange %}
-          <div class="mt-2 rounded border border-rule-strong bg-paper p-3">
-            <div class="flex items-center justify-between">
-              <span class="font-tabular text-xs font-semibold uppercase tracking-wide text-ready">{{ change.action.replace('_', ' ') }}</span>
-              <span class="rounded bg-ready/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ready">Draft only — not posted</span>
-            </div>
-            <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-              <dt class="text-ink-faint">Cost center</dt>
-              <dd class="font-tabular text-ink">{{ change.costCenter }}</dd>
-              <dt class="text-ink-faint">Total</dt>
-              <dd class="font-tabular text-ink">${{ change.total }}</dd>
-              <dt class="text-ink-faint">Idempotency key</dt>
-              <dd class="break-all font-tabular text-ink-muted">{{ change.idempotencyKey }}</dd>
-            </dl>
-          </div>
-          {% else %}
-          <p class="mt-2 rounded border border-dashed border-rule-strong px-3 py-2 text-xs text-ink-muted">
-            Withheld — no draft is created until this invoice reaches
-            <span class="font-medium">ready for approval</span>.
-          </p>
-          {% endif %}
-        </div>
-
-        <p class="border-t border-rule pt-3 text-[11px] text-ink-faint">
-          Policy version {{ scenario.decision.policyVersion }} · workflow {{ scenario.decision.workflowId }}. No
-          payment is ever executed by this demo.
-        </p>
-      </div>
+</details>
+<details class="ledger-evidence"><summary>Inspect processing history and model cost <span aria-hidden="true">+</span></summary>
+    <div class="mt-4">
 
       {# --- Audit trail --- #}
       {% set audit_ns = namespace(total_latency=0, total_cost=0) %}
@@ -536,15 +547,12 @@
       </div>
     </div>
 
+</details>
   </div>
   {% endfor %}
 </div>
 
-{{ recruiter_proof(
-  title="This demo exposes the implementation, not just the happy path.",
-  description=(scenarios | length | string) ~ " scenarios demonstrate extraction provenance, arithmetic checks, matching, duplicate identity, bank-detail holds, prompt-injection handling, idempotency, and auditability.",
-  borderless=true
-) }}
+<section class="editorial-shell ledger-demo-close"><p class="section-marker">How it works</p><h2 class="display-lg">AI reads. Code checks.<br>Your team decides.</h2><p>Explore the controls behind each recommendation, or inspect the evaluations. This demo prepares work for human review—it cannot execute payments or accounting writes.</p><div><a href="/architecture" class="btn-pill btn-pill-primary">Explore the controls ↗</a><a href="/evals" class="btn-pill btn-pill-outline">Inspect the evaluations ↗</a></div></section>
 
 {% else %}
 <div class="editorial-shell py-20 text-center">
@@ -552,8 +560,9 @@
 </div>
 {% endif %}
 
+</div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/demo.js"></script>
+<script src="/static/js/demo.js?v=client-first-1"></script>
 {% endblock %}
