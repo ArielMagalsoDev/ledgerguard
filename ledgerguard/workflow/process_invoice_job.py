@@ -3,7 +3,7 @@ this to drain the queue.
 
 Stage order: claim job → load invoice → load PDF from disk → load active
 policy (upload source appends "+upload-sandbox-v1") → reserve spend →
-extract (Claude or fallback) → persist extracted fields + arithmetic
+extract (OpenAI or fallback) → persist extracted fields + arithmetic
 controls → decide (supplier/bank/duplicate/PO/screening) → persist
 match/decision + remaining controls → audit events per stage, committed as
 they happen so a poller sees stages land one at a time."""
@@ -17,7 +17,7 @@ from ..audit import write_audit_event
 from ..config import POLICY_VERSION, settings
 from ..extraction.align_evidence import extracted_to_dict
 from ..extraction.extract import extract_invoice
-from ..limits import refund_spend, reserve_spend
+from ..limits import adjust_spend, reserve_spend
 from ..matching.decide import DecideOptions, decide_invoice
 from ..models import Control, Decision, Invoice, Job, MatchResult, Policy
 from ..policy import parse_policy_config
@@ -59,6 +59,9 @@ def _insert_control(db: Session, invoice_id, control: dict) -> None:
     )
 
 
+from ..agentops_runtime import observe
+
+@observe("ledgerguard", "invoice")
 def process_next_invoice_job(db: Session) -> dict:
     job = db.scalar(
         select(Job)
@@ -111,20 +114,14 @@ def process_next_invoice_job(db: Session) -> dict:
         if not reservation["allowed"]:
             raise RuntimeError("daily spend cap reached — extraction deferred, job will retry")
 
-        try:
-            result = extract_invoice(pdf_bytes, tax_rounding_tolerance_usd)
-        except Exception:
-            refund_spend(db, SPEND_ESTIMATE_USD)
-            raise
-
-        over_reserved = SPEND_ESTIMATE_USD - result.cost_usd
-        if over_reserved > 0:
-            refund_spend(db, over_reserved)
+        # Keep the reservation on failure; charges may be unknown.
+        result = extract_invoice(pdf_bytes, tax_rounding_tolerance_usd)
+        adjust_spend(db, result.cost_usd - SPEND_ESTIMATE_USD)
 
         write_audit_event(
             db, invoice.id, "extraction_complete", "Structured extraction complete",
             f"Header and {len(result.extracted['lineItems'])} line item(s) extracted to schema.",
-            "ai_model" if settings().anthropic_api_key else "system", result.latency_ms, result.cost_usd,
+            "ai_model" if settings().openai_api_key else "system", result.latency_ms, result.cost_usd,
         )
 
         verified, total_fields = _count_verified(result.extracted)

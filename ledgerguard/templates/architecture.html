@@ -81,7 +81,7 @@
 {% set stack = [
   {"label": "App", "value": "FastAPI (Python, async ASGI) with server-rendered Jinja2 templates"},
   {"label": "Data", "value": "PostgreSQL via SQLAlchemy — NUMERIC money, audit events, jobs; a durable worker process drains the job queue outside the request path"},
-  {"label": "Extraction", "value": "Anthropic Claude, native PDF/vision input, tool-forced JSON schema output"},
+  {"label": "Extraction", "value": "OpenAI GPT-4.1 mini, native PDF/vision input, tool-forced JSON schema output"},
   {"label": "Deployment", "value": "Docker Compose — app, worker, and Postgres as separate services"},
   {"label": "Accounting integration", "value": "A sandbox accounting adapter — draft-bill change sets only (the AccountingBill model and proposedAccountingChange on each decision are real). External OAuth integration (e.g. QuickBooks Online) is intentionally out of scope for this build; the public demo stops before any external write."},
 ] %}

@@ -1,6 +1,6 @@
 """Renders a scenario's document lines to a real one-page PDF with an actual
 embedded text layer — this is what makes deterministic evidence alignment
-(pdf_text_layer.py) and Claude's native PDF extraction possible at all. Each
+(pdf_text_layer.py) and OpenAI's native PDF extraction possible at all. Each
 document line becomes exactly one PDF text-showing operation, which is what
 lets pdf_text_layer.py read it back as one line-level token later."""
 

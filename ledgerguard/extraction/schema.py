@@ -32,13 +32,8 @@ def _field_schema(description: str | None = None) -> dict:
     return merged
 
 
-# Tool input_schema for the extraction call (Anthropic Messages API,
-# tool_choice-forced). Every header field plus line items, matching
-# ExtractedInvoice's shape one-to-one. Deliberately NOT strict — strict tool
-# schemas cap nullable/union-typed parameters at 16, and every value/quote
-# pair here is nullable, well over that cap across 12 header fields + 4
-# line-item fields. Pydantic validation of the tool_use input is the actual
-# validation gate (see extract.py).
+# Schema for the forced OpenAI function call, matching RawExtraction.
+# The call is non-strict; Pydantic validates the returned arguments.
 EXTRACTION_TOOL = {
     "name": "record_invoice_extraction",
     "description": (

@@ -8,7 +8,6 @@ version = "0.1.0"
 description = "AI-assisted invoice-exception automation for accounts payable"
 requires-python = ">=3.12"
 dependencies = [
-  "anthropic>=0.49,<1",
   "email-validator>=2.2,<3",
   "fastapi>=0.115,<1",
   "httpx>=0.28,<1",
