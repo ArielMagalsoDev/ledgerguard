@@ -18,6 +18,7 @@ import httpx
 
 from pydantic import ValidationError
 
+from ..agentops_runtime import record_usage
 from ..anthropic_client import llm_enabled
 from ..config import settings
 from .align_evidence import align_extraction
@@ -62,6 +63,7 @@ def _call_extraction_tool(pdf_bytes: bytes) -> tuple[str, int, float]:
     response = httpx.post("https://api.openai.com/v1/chat/completions", headers={"Authorization": f"Bearer {settings().openai_api_key}"}, json=payload, timeout=120.0)
     response.raise_for_status()
     body = response.json()
+    record_usage(settings().openai_model, body.get("usage") or {})
     calls = body["choices"][0]["message"].get("tool_calls") or []
     if not calls or calls[0]["function"]["name"] != EXTRACTION_TOOL["name"]: raise RuntimeError("extract_invoice: model did not call the extraction tool")
     arguments = calls[0]["function"]["arguments"]
