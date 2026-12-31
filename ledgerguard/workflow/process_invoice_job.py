@@ -291,6 +291,7 @@ def process_next_invoice_job(db: Session) -> dict:
         return {"processed": True, "invoice_id": str(invoice.id), "outcome": decision["outcome"]}
 
     except Exception as exc:  # noqa: BLE001 — job-failure boundary: any exception marks the job failed
+        annotate(error=exc)
         db.rollback()
         job = db.get(Job, job.id)
         message = str(exc)
