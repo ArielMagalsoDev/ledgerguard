@@ -56,14 +56,14 @@ def reserve_spend(db: Session, estimated_usd: float | None = None) -> dict:
     return {"allowed": True, "spent_today": row.spend_usd}
 
 
-def refund_spend(db: Session, amount: float) -> None:
-    if amount <= 0:
+def adjust_spend(db: Session, amount: float) -> None:
+    if amount == 0:
         return
     today = _today()
     row = db.get(SpendLedger, today)
     if row is None:
         return
-    row.spend_usd = max(row.spend_usd - amount, 0.0)
+    row.spend_usd = max(row.spend_usd + amount, 0.0)
     db.commit()
 
 

@@ -22,8 +22,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     database_url: str = Field(default_factory=_default_database_url)
     pdf_storage_dir: str = "data/pdfs"
-    anthropic_api_key: str = ""
-    anthropic_model: str = "claude-haiku-4-5-20251001"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4.1-mini"
     admin_token: str = "change-me"
     turnstile_secret_key: str = ""
     turnstile_site_key: str = ""

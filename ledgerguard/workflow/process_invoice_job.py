@@ -3,7 +3,7 @@ this to drain the queue.
 
 Stage order: claim job → load invoice → load PDF from disk → load active
 policy (upload source appends "+upload-sandbox-v1") → reserve spend →
-extract (Claude or fallback) → persist extracted fields + arithmetic
+extract (OpenAI or fallback) → persist extracted fields + arithmetic
 controls → decide (supplier/bank/duplicate/PO/screening) → persist
 match/decision + remaining controls → audit events per stage, committed as
 they happen so a poller sees stages land one at a time."""
@@ -13,11 +13,12 @@ from datetime import UTC, date, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..agentops_runtime import annotate, observe, step
 from ..audit import write_audit_event
 from ..config import POLICY_VERSION, settings
 from ..extraction.align_evidence import extracted_to_dict
 from ..extraction.extract import extract_invoice
-from ..limits import refund_spend, reserve_spend
+from ..limits import adjust_spend, reserve_spend
 from ..matching.decide import DecideOptions, decide_invoice
 from ..models import Control, Decision, Invoice, Job, MatchResult, Policy
 from ..policy import parse_policy_config
@@ -59,6 +60,14 @@ def _insert_control(db: Session, invoice_id, control: dict) -> None:
     )
 
 
+def _telemetry(result: dict) -> dict:
+    """Outcome label only. The error text can quote the invoice, so it is not exported."""
+    if result.get("error"):
+        return {"failed": True, "decision": "processing_failed"}
+    return {"skip": not result["processed"], "decision": result.get("outcome")}
+
+
+@observe("ledgerguard", "invoice", _telemetry)
 def process_next_invoice_job(db: Session) -> dict:
     job = db.scalar(
         select(Job)
@@ -81,6 +90,9 @@ def process_next_invoice_job(db: Session) -> dict:
         db.commit()
         return {"processed": True, "invoice_id": str(job.invoice_id), "error": "invoice row not found"}
 
+    # Only the seeded guided scenarios are known demos. Other invoices stay "unknown".
+    annotate(traffic="demo" if invoice.scenario_key else None)
+
     try:
         invoice.status = "processing"
         db.commit()
@@ -88,7 +100,8 @@ def process_next_invoice_job(db: Session) -> dict:
         if not invoice.storage_path:
             raise RuntimeError("invoice has no storage_path — nothing to extract from")
 
-        pdf_bytes = load_pdf(invoice.storage_path)
+        with step("load_document"):
+            pdf_bytes = load_pdf(invoice.storage_path)
 
         write_audit_event(
             db, invoice.id, "file_validated", "File validated",
@@ -107,24 +120,20 @@ def process_next_invoice_job(db: Session) -> dict:
         raw_config = policy_row.config if policy_row else {}
         tax_rounding_tolerance_usd = raw_config.get("taxRoundingToleranceUsd", 0.02)
 
-        reservation = reserve_spend(db, SPEND_ESTIMATE_USD)
+        with step("reserve_budget"):
+            reservation = reserve_spend(db, SPEND_ESTIMATE_USD)
         if not reservation["allowed"]:
             raise RuntimeError("daily spend cap reached — extraction deferred, job will retry")
 
-        try:
+        # Keep the reservation on failure; charges may be unknown.
+        with step("extract"):
             result = extract_invoice(pdf_bytes, tax_rounding_tolerance_usd)
-        except Exception:
-            refund_spend(db, SPEND_ESTIMATE_USD)
-            raise
-
-        over_reserved = SPEND_ESTIMATE_USD - result.cost_usd
-        if over_reserved > 0:
-            refund_spend(db, over_reserved)
+        adjust_spend(db, result.cost_usd - SPEND_ESTIMATE_USD)
 
         write_audit_event(
             db, invoice.id, "extraction_complete", "Structured extraction complete",
             f"Header and {len(result.extracted['lineItems'])} line item(s) extracted to schema.",
-            "ai_model" if settings().anthropic_api_key else "system", result.latency_ms, result.cost_usd,
+            "ai_model" if settings().openai_api_key else "system", result.latency_ms, result.cost_usd,
         )
 
         verified, total_fields = _count_verified(result.extracted)
@@ -177,10 +186,11 @@ def process_next_invoice_job(db: Session) -> dict:
         # --- matching, duplicate/bank-detail checks, PO/receipt matching, decision ---
         policy_config = parse_policy_config(raw_config)
         decide_options = DecideOptions(upload_mode=True, upload_session_token=invoice.session_token) if is_upload else None
-        decision_result = decide_invoice(
-            db, invoice.id, invoice.workflow_id, result.extracted, result.arithmetic_controls,
-            result.requires_review, result.problem_fields, policy_version, policy_config, decide_options,
-        )
+        with step("match_and_decide"):
+            decision_result = decide_invoice(
+                db, invoice.id, invoice.workflow_id, result.extracted, result.arithmetic_controls,
+                result.requires_review, result.problem_fields, policy_version, policy_config, decide_options,
+            )
 
         for control in decision_result["new_controls"]:
             if control["controlId"] in ARITHMETIC_CONTROL_IDS:
@@ -281,6 +291,7 @@ def process_next_invoice_job(db: Session) -> dict:
         return {"processed": True, "invoice_id": str(invoice.id), "outcome": decision["outcome"]}
 
     except Exception as exc:  # noqa: BLE001 — job-failure boundary: any exception marks the job failed
+        annotate(error=exc)
         db.rollback()
         job = db.get(Job, job.id)
         message = str(exc)

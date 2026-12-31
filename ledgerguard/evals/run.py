@@ -309,7 +309,7 @@ def run(db: Session) -> dict:
     }
 
     policy_row = db.scalar(select(Policy).where(Policy.active.is_(True)).order_by(Policy.created_at.desc()))
-    model = settings().anthropic_model if settings().anthropic_api_key else "deterministic-fallback"
+    model = settings().openai_model if settings().openai_api_key else "deterministic-fallback"
 
     db.add(
         EvalRun(

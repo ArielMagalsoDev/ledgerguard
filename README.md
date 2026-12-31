@@ -3,10 +3,10 @@
 AI-assisted invoice-exception automation for accounts payable.
 
 One Python application: FastAPI serves the UI and the API, PostgreSQL is the durable workflow
-store, and Claude performs the one genuinely hard language task — reading an invoice PDF and
+store, and OpenAI performs the one genuinely hard language task — reading an invoice PDF and
 turning it into structured data with evidence.
 
-**Stack:** Python · FastAPI · Jinja2 · SQLAlchemy · PostgreSQL · Docker Compose · Claude API
+**Stack:** Python · FastAPI · Jinja2 · SQLAlchemy · PostgreSQL · Docker Compose · OpenAI API
 
 ## The problem
 
@@ -23,7 +23,7 @@ is the easiest thing in the process to fool.
 
 ## The solution
 
-Claude reads the document; deterministic code decides everything that follows.
+OpenAI reads the document; deterministic code decides everything that follows.
 
 - **It never authorizes a payment.** Not in this demo and not in the design. The pipeline's
   terminal state is always a recommendation to a named approver.
@@ -52,10 +52,10 @@ docker compose up --build
 ```
 
 Open `http://localhost:8000`. The web app, the durable worker, and a daily cleanup cron run as
-separate containers from the same package. Leave `ANTHROPIC_API_KEY` empty and the whole demo —
+separate containers from the same package. Leave `OPENAI_API_KEY` empty and the whole demo —
 every guided scenario and the eval suite — runs on a deterministic fallback extractor (regex
 reads off the PDF's real text layer, not a lookup table) that reproduces the same labeled outcomes
-as the real model calls, at $0. Set a real key to exercise Claude's native PDF extraction instead.
+as the real model calls, at $0. Set a real key to exercise OpenAI's native PDF extraction instead.
 
 ## Guided demo
 
@@ -80,8 +80,8 @@ output rather than static fixtures.
   result and never creates a second job.
 - The worker claims queued jobs with `FOR UPDATE SKIP LOCKED`; failed jobs retry before
   `failed_permanent`, refunding reserved spend.
-- The one Claude call (native PDF extraction, forced tool schema) has a deterministic fallback,
-  used whenever `ANTHROPIC_API_KEY` is unset.
+- The one OpenAI call (native PDF extraction, forced tool schema) has a deterministic fallback,
+  used whenever `OPENAI_API_KEY` is unset.
 - A per-IP hourly rate limit and a race-safe daily spend cap guard the upload sandbox — both
   env-gated and never block the guided demo.
 - `POST /api/invoices/{id}/actions` (approve/reject/reassign/comment) re-checks the approval route
@@ -159,7 +159,7 @@ ledgerguard/
   main.py                 FastAPI app: HTML pages + JSON API
   worker.py                Durable job-queue worker
   models.py                 SQLAlchemy schema
-  extraction/              PDF generation/reading, evidence alignment, arithmetic, the one Claude call + its fallback
+  extraction/              PDF generation/reading, evidence alignment, arithmetic, the one OpenAI call + its fallback
   matching/                Supplier identity, bank-detail, duplicate, PO/receipt matching, the decision orchestrator
   workflow/                Idempotent intake + the per-stage pipeline runner
   upload/                  The bring-your-own-invoice sandbox

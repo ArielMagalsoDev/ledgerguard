@@ -1,6 +1,6 @@
-"""The extraction stage in one call: native-PDF extraction (Claude,
+"""The extraction stage in one call: native-PDF extraction (OpenAI,
 tool-forced schema, retried once on a schema-validation failure) or — with no
-ANTHROPIC_API_KEY set — a deterministic regex-based reader that runs the
+OPENAI_API_KEY set — a deterministic regex-based reader that runs the
 exact same downstream alignment and arithmetic code, so the demo and evals
 work end to end for free → deterministic evidence alignment against the real
 PDF text layer → decimal-safe arithmetic recomputation → required-field
@@ -14,10 +14,12 @@ import base64
 import re
 import time
 from dataclasses import dataclass
+import httpx
 
 from pydantic import ValidationError
 
-from ..anthropic_client import get_anthropic, llm_enabled
+from ..agentops_runtime import record_usage
+from ..anthropic_client import llm_enabled
 from ..config import settings
 from .align_evidence import align_extraction
 from .arithmetic import compute_arithmetic_controls
@@ -25,9 +27,6 @@ from .pdf_text_layer import TextLayerLine, extract_text_layer
 from .schema import EXTRACTION_TOOL, RawExtraction
 from .validate import validate_required_fields
 
-# Haiku 4.5 first-party API pricing, per Anthropic's published rate card.
-HAIKU_INPUT_USD_PER_MTOK = 1.0
-HAIKU_OUTPUT_USD_PER_MTOK = 5.0
 MAX_ATTEMPTS = 2
 
 _EXTRACTION_PROMPT = (
@@ -49,44 +48,29 @@ class ExtractionResult:
     model: str
 
 
-def _call_extraction_tool(pdf_bytes: bytes) -> tuple[RawExtraction, int, float]:
-    """One extraction tool call + pydantic parse. Not `strict: true` on the
+def _call_extraction_tool(pdf_bytes: bytes) -> tuple[str, int, float]:
+    """One extraction tool call; the caller validates arguments. Not `strict: true` on the
     tool schema (strict mode caps nullable/union parameters at 16, and this
     schema has ~32), which means the API doesn't itself guarantee the
     response matches the schema — RawExtraction validation is therefore the
     actual gate."""
-    client = get_anthropic()
+    if settings().openai_model != "gpt-4.1-mini": raise ValueError("Pricing is configured only for gpt-4.1-mini")
     base64_pdf = base64.b64encode(pdf_bytes).decode("ascii")
     start = time.monotonic()
-
-    response = client.messages.create(
-        model=settings().anthropic_model,
-        max_tokens=4096,
-        tools=[EXTRACTION_TOOL],
-        tool_choice={"type": "tool", "name": EXTRACTION_TOOL["name"]},
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": base64_pdf}},
-                    {"type": "text", "text": _EXTRACTION_PROMPT},
-                ],
-            }
-        ],
-    )
-
+    tool = {"type": "function", "function": {"name": EXTRACTION_TOOL["name"], "description": EXTRACTION_TOOL["description"], "parameters": EXTRACTION_TOOL["input_schema"]}}
+    file_part = {"type": "file", "file": {"filename": "invoice.pdf", "file_data": f"data:application/pdf;base64,{base64_pdf}"}}
+    payload = {"model": settings().openai_model, "max_tokens": 4096, "tools": [tool], "tool_choice": {"type": "function", "function": {"name": EXTRACTION_TOOL["name"]}}, "messages": [{"role": "user", "content": [file_part, {"type": "text", "text": _EXTRACTION_PROMPT}]}]}
+    response = httpx.post("https://api.openai.com/v1/chat/completions", headers={"Authorization": f"Bearer {settings().openai_api_key}"}, json=payload, timeout=120.0)
+    response.raise_for_status()
+    body = response.json()
+    record_usage(settings().openai_model, body.get("usage") or {})
+    calls = body["choices"][0]["message"].get("tool_calls") or []
+    if not calls or calls[0]["function"]["name"] != EXTRACTION_TOOL["name"]: raise RuntimeError("extract_invoice: model did not call the extraction tool")
+    arguments = calls[0]["function"]["arguments"]
+    usage = body["usage"]
+    cost_usd = (usage["prompt_tokens"] * 0.4 + usage["completion_tokens"] * 1.6) / 1_000_000
     latency_ms = int((time.monotonic() - start) * 1000)
-
-    tool_use = next((b for b in response.content if b.type == "tool_use"), None)
-    if tool_use is None:
-        raise RuntimeError(f"extract_invoice: model did not call the extraction tool (stop_reason: {response.stop_reason})")
-
-    raw = RawExtraction.model_validate(tool_use.input)
-    input_tokens = response.usage.input_tokens
-    output_tokens = response.usage.output_tokens
-    cost_usd = (input_tokens / 1_000_000) * HAIKU_INPUT_USD_PER_MTOK + (output_tokens / 1_000_000) * HAIKU_OUTPUT_USD_PER_MTOK
-
-    return raw, latency_ms, cost_usd
+    return arguments, latency_ms, cost_usd
 
 
 # --- Deterministic fallback -------------------------------------------------
@@ -195,7 +179,10 @@ def extract_invoice(pdf_bytes: bytes, tax_rounding_tolerance_usd: float) -> Extr
         cost_usd = 0.0
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
-                raw, latency_ms, cost_usd = _call_extraction_tool(pdf_bytes)
+                arguments, attempt_latency_ms, attempt_cost_usd = _call_extraction_tool(pdf_bytes)
+                latency_ms += attempt_latency_ms
+                cost_usd += attempt_cost_usd
+                raw = RawExtraction.model_validate_json(arguments)
                 break
             except ValidationError as exc:
                 last_error = exc
@@ -203,7 +190,7 @@ def extract_invoice(pdf_bytes: bytes, tax_rounding_tolerance_usd: float) -> Extr
                     raise
         if raw is None:
             raise last_error or RuntimeError("extract_invoice: no result")
-        model = settings().anthropic_model
+        model = settings().openai_model
     else:
         start = time.monotonic()
         raw = _fallback_extract(text_layer)
